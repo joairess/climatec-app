@@ -1,6 +1,5 @@
 # Climatec — web service gratuito.
-# DATABASE_URL é a connection string do Neon, definida no painel do Render
-# (sync: false). O Postgres climatec-db continua declarado no Blueprint.
+# O banco de produção é o Neon. DATABASE_URL fica no painel (sync: false).
 services:
   - type: web
     name: climatec
@@ -23,11 +22,3 @@ services:
         value: ".onrender.com"
       - key: DATABASE_URL
         sync: false
-
-databases:
-  - name: climatec-db
-    databaseName: climatec_db
-    user: climatec_db_user
-    postgresMajorVersion: "16"
-    region: oregon
-    plan: free
