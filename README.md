@@ -58,7 +58,7 @@ O arquivo `render.yaml` descreve um web service **free** em Python:
 - saúde: `GET /saude/` responde `{"status": "ok"}`
 - `SECRET_KEY` gerada pelo Blueprint, sem segredo no repositório
 
-No plano gratuito o disco é efêmero. O SQLite padrão serve para desenvolver, mas os dados somem quando o serviço dorme ou recebe um deploy novo. Para uso real, crie um Postgres no Render e coloque a connection string em `DATABASE_URL`. O projeto lê essa variável e usa SQLite quando ela está vazia.
+No plano gratuito o disco é efêmero. O SQLite padrão serve para desenvolver, mas os dados somem quando o serviço dorme ou recebe um deploy novo. Em produção, `DATABASE_URL` é a connection string do Neon, definida no painel do Render. O projeto lê essa variável e usa SQLite quando ela está vazia.
 
 Depois do primeiro deploy, crie o acesso da equipe. No painel do Render, aba **Environment**, defina `DJANGO_SUPERUSER_USERNAME` e `DJANGO_SUPERUSER_PASSWORD` (e, se quiser, `DJANGO_SUPERUSER_EMAIL`). A cada subida o serviço roda `python manage.py ensure_initial_admin` logo após o migrate: cria o superusuário só se ele ainda não existir, não troca a senha de quem já está cadastrado e não imprime a senha. Sem usuário ou senha, o comando termina sem erro e sem criar ninguém. Essas variáveis ficam só no painel — o plano gratuito não tem Shell, então não é preciso clonar o repositório.
 
