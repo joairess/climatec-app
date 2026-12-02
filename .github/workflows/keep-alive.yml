@@ -1,0 +1,15 @@
+name: Manter acordado
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Chamar /saude/
+        run: curl -fsS --retry 3 --retry-delay 20 --max-time 90 https://climatec-pdhn.onrender.com/saude/
