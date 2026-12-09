@@ -8,12 +8,7 @@ from atendimento.empresa import CIDADE_PADRAO
 from atendimento.models import Origem, Servico, Status, TipoCliente
 from atendimento.phones import normalizar_telefone, telefone_valido
 from atendimento.services import HorarioIndisponivel, StatusBloqueado, registrar, remarcar
-from atendimento.slots import (
-    garantir_configuracao,
-    horarios_livres,
-    rotulo_slot,
-    slot_disponivel,
-)
+from atendimento.slots import horarios_livres, rotulo_horario, slot_disponivel
 
 
 class EntrarForm(AuthenticationForm):
@@ -144,8 +139,18 @@ class AgendamentoForm(forms.Form):
         except ValueError:
             return None
 
+    @property
+    def servico_escolhido(self):
+        bruto = self.data.get("servico") if self.is_bound else None
+        if not bruto:
+            bruto = self.initial.get("servico")
+        if bruto in Servico.values:
+            return bruto
+        return None
+
     def _carregar_horarios(self):
         escolhida = self.data_escolhida
+        servico = self.servico_escolhido
         slots = (
             horarios_livres(
                 escolhida,
@@ -153,12 +158,12 @@ class AgendamentoForm(forms.Form):
                 janela_dias=self.janela_dias,
                 janela_passado=self.janela_passado,
                 excluir_id=self.excluir_id,
+                servico=servico,
             )
             if escolhida
             else []
         )
-        config = garantir_configuracao()
-        escolhas = [(slot.strftime("%H:%M"), rotulo_slot(slot, config.slot_minutos)) for slot in slots]
+        escolhas = [(slot.strftime("%H:%M"), rotulo_horario(slot, servico)) for slot in slots]
         self.fields["horario"].choices = escolhas
         if escolhas:
             self.fields["horario"].widget.attrs["required"] = True
@@ -233,6 +238,7 @@ class AgendamentoForm(forms.Form):
             janela_dias=self.janela_dias,
             janela_passado=self.janela_passado,
             excluir_id=self.excluir_id,
+            servico=cleaned.get("servico"),
         ):
             self.add_error("horario", "Esse horário não está disponível.")
         return cleaned
@@ -313,9 +319,13 @@ class RemarcarForm(forms.Form):
             }
         )
         escolhida = self._data_escolhida()
-        slots = horarios_livres(escolhida, excluir_id=atendimento.pk) if escolhida else []
-        config = garantir_configuracao()
-        escolhas = [(slot.strftime("%H:%M"), rotulo_slot(slot, config.slot_minutos)) for slot in slots]
+        servico = atendimento.servico
+        slots = (
+            horarios_livres(escolhida, excluir_id=atendimento.pk, servico=servico)
+            if escolhida
+            else []
+        )
+        escolhas = [(slot.strftime("%H:%M"), rotulo_horario(slot, servico)) for slot in slots]
         self.fields["horario"].choices = escolhas
         if escolhas:
             self.fields["horario"].widget.attrs["required"] = True
@@ -347,7 +357,12 @@ class RemarcarForm(forms.Form):
         atual = self.atendimento.horario.replace(second=0, microsecond=0)
         if data == self.atendimento.data and horario == atual:
             self.add_error("horario", "Esse já é o horário marcado.")
-        elif data and not slot_disponivel(data, horario, excluir_id=self.atendimento.pk):
+        elif data and not slot_disponivel(
+            data,
+            horario,
+            excluir_id=self.atendimento.pk,
+            servico=self.atendimento.servico,
+        ):
             self.add_error("horario", "Esse horário não está disponível.")
         return cleaned
 

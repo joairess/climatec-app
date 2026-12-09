@@ -13,7 +13,7 @@ Não há venda de equipamentos. Orçamento online, lembrete automático e pagame
 
 Situações: Recebido, Confirmado, Remarcado, A caminho, Concluído e Cancelado.
 
-A grade padrão é de segunda a sexta, 8h–18h, sábado 8h–12h, domingo fechado, faixas de 2 horas e **1 atendimento por horário**. Isso se muda em **Horários**, inclusive com dias de folga.
+A grade padrão é de segunda a sexta, 8h–18h, sábado 8h–12h, domingo fechado e **1 atendimento por horário**. Instalação, limpeza e PMOC usam faixas de 2 horas; essa duração se muda em **Horários**, junto com os dias de folga. Manutenção tem faixas fixas: 08:00–09:30, 09:30–10:30, 10:30–11:30, 13:30–14:30, 14:30–15:30, 15:30–16:30 e 16:30–17:30. Elas só aparecem quando cabem no expediente do dia (no sábado, só a manhã).
 
 ## Como rodar
 

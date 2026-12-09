@@ -5,7 +5,8 @@
 {% block content %}
 <header class="painel-titulo">
   <h1>Horários de atendimento</h1>
-  <p>A página pública só mostra horários dentro desta grade, respeitando a capacidade de cada faixa. Com capacidade 1, cada horário aceita um atendimento.</p>
+  <p>A página pública só mostra horários dentro desta grade. A capacidade é quantos atendimentos podem acontecer ao mesmo tempo: com 1, uma visita ocupa a faixa inteira e bloqueia outro serviço que cruze esse intervalo.</p>
+  <p>A duração abaixo vale para instalação, limpeza e contrato (PMOC). Manutenção usa faixas fixas, quando cabem no dia: manhã 08:00–09:30, 09:30–10:30 e 10:30–11:30; tarde 13:30–14:30, 14:30–15:30, 15:30–16:30 e 16:30–17:30.</p>
 </header>
 {% if erros %}
 <div class="banner danger" role="alert">
@@ -15,7 +16,7 @@
 <form method="post" class="cartao">
   {% csrf_token %}
   <div class="field">
-    <label class="field-label" for="slot_minutos">Duração de cada horário</label>
+    <label class="field-label" for="slot_minutos">Duração de cada horário (instalação, limpeza e PMOC)</label>
     <select class="field-control" id="slot_minutos" name="slot_minutos">
       <option value="30" {% if config.slot_minutos == 30 %}selected{% endif %}>30 minutos</option>
       <option value="60" {% if config.slot_minutos == 60 %}selected{% endif %}>60 minutos</option>

@@ -15,7 +15,7 @@
   <p class="quando">
     <time datetime="{{ atendimento.data|date:'Y-m-d' }}T{{ atendimento.horario|time:'H:i' }}">
       {{ atendimento.data|date:"l, d/m/Y" }}
-      <span class="faixa">· {{ atendimento.horario|time:"H:i" }}–{{ fim|time:"H:i" }}</span>
+      <span class="faixa">· {{ atendimento.horario|time:"H:i" }}–{{ atendimento.fim|time:"H:i" }}</span>
     </time>
   </p>
   <p>{{ atendimento.get_servico_display }}</p>

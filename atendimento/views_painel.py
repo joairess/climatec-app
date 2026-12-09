@@ -19,7 +19,6 @@ from atendimento.phones import somente_digitos
 from atendimento.services import StatusBloqueado, alterar_status
 from atendimento.slots import (
     NOMES_DIAS,
-    adicionar_minutos,
     dia_esta_aberto,
     garantir_configuracao,
     situacao_dia,
@@ -50,12 +49,6 @@ def _query(data, status):
     return urlencode(params)
 
 
-def _anexar_fim(itens, minutos):
-    for item in itens:
-        item.fim = adicionar_minutos(item.horario, minutos)
-    return itens
-
-
 @login_required
 def agenda(request):
     dia = _ler_data(request)
@@ -63,8 +56,7 @@ def agenda(request):
     qs = Atendimento.objects.select_related("cliente", "endereco").filter(data=dia)
     if status:
         qs = qs.filter(status=status)
-    config = garantir_configuracao()
-    itens = _anexar_fim(list(qs.order_by("horario", "id")), config.slot_minutos)
+    itens = list(qs.order_by("horario", "id"))
     hoje = timezone.localdate()
     return render(
         request,
@@ -95,10 +87,8 @@ def semana(request):
     )
     if status:
         qs = qs.filter(status=status)
-    config = garantir_configuracao()
     por_dia = {(inicio + timedelta(days=i)): [] for i in range(7)}
     for item in qs.order_by("data", "horario", "id"):
-        item.fim = adicionar_minutos(item.horario, config.slot_minutos)
         por_dia[item.data].append(item)
     grupos = [
         {
@@ -182,8 +172,6 @@ def pedido_detalhe(request, pk):
             messages.error(request, "Não reconheci essa ação.")
             return redirect("pedido_detalhe", pk=pk)
 
-    config = garantir_configuracao()
-    atendimento.fim = adicionar_minutos(atendimento.horario, config.slot_minutos)
     anotar_acessibilidade(remarcar_form)
     mensagem = ""
     if remarcar_form.data and remarcar_form.is_bound:
@@ -191,7 +179,11 @@ def pedido_detalhe(request, pk):
     else:
         escolhida = atendimento.data
     if escolhida:
-        mensagem = situacao_dia(escolhida, excluir_id=atendimento.pk)["mensagem"]
+        mensagem = situacao_dia(
+            escolhida,
+            excluir_id=atendimento.pk,
+            servico=atendimento.servico,
+        )["mensagem"]
     else:
         mensagem = "Escolha uma data para ver os horários livres."
     return render(
@@ -233,6 +225,7 @@ def pedido_novo(request):
             permitir_passado=True,
             janela_dias=form.janela_dias,
             janela_passado=form.janela_passado,
+            servico=form.servico_escolhido,
         )
     else:
         situacao = {
@@ -272,10 +265,6 @@ def cliente_detalhe(request, pk):
             queryset=Atendimento.objects.order_by("-data", "-horario"),
         )
     )
-    config = garantir_configuracao()
-    for endereco in enderecos:
-        for item in endereco.atendimentos.all():
-            item.fim = adicionar_minutos(item.horario, config.slot_minutos)
     return render(
         request,
         "painel/cliente_detalhe.html",
@@ -324,7 +313,9 @@ def configuracao(request):
             capacidade = config.capacidade
         else:
             if slot not in {30, 60, 90, 120, 180}:
-                erros.append("A duração do horário deve ser 30, 60, 90, 120 ou 180 minutos.")
+                erros.append(
+                    "A duração da instalação, limpeza e do PMOC deve ser 30, 60, 90, 120 ou 180 minutos."
+                )
             if not 1 <= capacidade <= 10:
                 erros.append("A capacidade deve ficar entre 1 e 10.")
 
@@ -342,7 +333,9 @@ def configuracao(request):
             elif aberto and datetime.combine(dia_dummy(inicio), inicio) + timedelta(minutes=slot) > datetime.combine(
                 dia_dummy(inicio), fim
             ):
-                erros.append(f"{nome}: a grade não cabe um horário de {slot} minutos.")
+                erros.append(
+                    f"{nome}: a grade não cabe um horário de {slot} minutos para instalação, limpeza e PMOC."
+                )
             novos.append((dia, aberto, inicio, fim))
 
         if not erros and len(novos) == len(dias):
