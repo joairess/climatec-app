@@ -4,7 +4,7 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
-from atendimento.models import Atendimento, Cliente, ConfiguracaoAgenda, Folga, Status
+from atendimento.models import Atendimento, Cliente, ConfiguracaoAgenda, Folga, Servico, Status
 from atendimento.tests.helpers import marcar, payload, proxima_segunda, segunda_passada
 
 pytestmark = pytest.mark.django_db
@@ -69,7 +69,9 @@ def test_busca_redireciona(client):
 def test_horarios_json(client, owner):
     segunda = proxima_segunda()
     resposta = client.get(reverse("horarios"), {"data": segunda.isoformat()})
-    assert "08:00" in [slot["value"] for slot in resposta.json()["slots"]]
+    slots = resposta.json()["slots"]
+    assert slots[0] == {"value": "08:00", "label": "08:00–10:00"}
+    assert "08:00" in [slot["value"] for slot in slots]
 
     domingo = segunda + timedelta(days=6)
     fechado = client.get(reverse("horarios"), {"data": domingo.isoformat()})
@@ -248,6 +250,138 @@ def test_logout(client, owner):
     resposta = client.post(reverse("sair"))
     assert resposta.status_code == 302
     assert client.get(reverse("painel")).status_code == 302
+
+
+def test_json_de_manutencao_lista_as_faixas_novas(client):
+    segunda = proxima_segunda()
+    resposta = client.get(
+        reverse("horarios"),
+        {"data": segunda.isoformat(), "servico": "manutencao"},
+    )
+    slots = resposta.json()["slots"]
+    assert [slot["value"] for slot in slots] == [
+        "08:00",
+        "09:30",
+        "10:30",
+        "13:30",
+        "14:30",
+        "15:30",
+        "16:30",
+    ]
+    assert slots[0]["label"] == "08:00–09:30"
+    assert slots[1]["label"] == "09:30–10:30"
+    assert slots[-1]["label"] == "16:30–17:30"
+
+    limpeza = client.get(
+        reverse("horarios"),
+        {"data": segunda.isoformat(), "servico": "limpeza"},
+    )
+    assert limpeza.json()["slots"][0]["label"] == "08:00–10:00"
+    assert "09:30" not in [slot["value"] for slot in limpeza.json()["slots"]]
+
+
+def test_formulario_publico_separa_as_faixas_por_servico(client):
+    manutencao = client.post(
+        reverse("home"),
+        payload(acao="horarios", servico="manutencao", quantidade="1"),
+    )
+    escolhas = list(manutencao.context["form"].fields["horario"].choices)
+    assert [valor for valor, _rotulo in escolhas] == [
+        "08:00",
+        "09:30",
+        "10:30",
+        "13:30",
+        "14:30",
+        "15:30",
+        "16:30",
+    ]
+    html = manutencao.content.decode()
+    assert "08:00–09:30" in html
+    assert "16:30–17:30" in html
+    assert "08:00–10:00" not in html
+
+    limpeza = client.post(reverse("home"), payload(acao="horarios", servico="limpeza"))
+    rotulos = [rotulo for _valor, rotulo in limpeza.context["form"].fields["horario"].choices]
+    assert rotulos[0] == "08:00–10:00"
+    assert "09:30–10:30" not in rotulos
+
+
+def test_pedido_de_manutencao_grava_e_mostra_a_faixa_nova(client):
+    resposta = client.post(
+        reverse("home"),
+        payload(servico="manutencao", horario="09:30", quantidade="1"),
+        follow=True,
+    )
+    assert resposta.status_code == 200
+    item = Atendimento.objects.get()
+    assert item.servico == Servico.MANUTENCAO
+    assert item.horario == time(9, 30)
+    assert item.duracao_minutos == 60
+    assert item.fim == time(10, 30)
+    assert "09:30–10:30" in resposta.content.decode()
+
+
+def test_pedido_recusa_horario_antigo_de_manutencao(client):
+    resposta = client.post(
+        reverse("home"),
+        payload(servico="manutencao", horario="10:00", quantidade="1"),
+    )
+    assert resposta.status_code == 200
+    assert resposta.context["form"].errors
+    assert Atendimento.objects.count() == 0
+
+
+def test_remarcacao_de_manutencao_oferece_as_faixas_novas(client, owner):
+    client.force_login(owner)
+    segunda = proxima_segunda()
+    item = marcar(data=segunda, horario=time(8, 0), servico=Servico.MANUTENCAO)
+    resposta = client.get(
+        reverse("horarios"),
+        {"data": segunda.isoformat(), "painel": "1", "excluir": str(item.pk)},
+    )
+    valores = [slot["value"] for slot in resposta.json()["slots"]]
+    assert "08:00" in valores
+    assert "09:30" in valores
+    assert "10:00" not in valores
+    assert resposta.json()["slots"][0]["label"] == "08:00–09:30"
+
+    salvo = client.post(
+        reverse("pedido_detalhe", args=[item.pk]),
+        {"acao": "remarcar", "data": segunda.isoformat(), "horario": "16:30"},
+    )
+    assert salvo.status_code == 302
+    item.refresh_from_db()
+    assert item.horario == time(16, 30)
+    assert item.duracao_minutos == 60
+    detalhe = client.get(reverse("pedido_detalhe", args=[item.pk]))
+    assert "16:30–17:30" in detalhe.content.decode()
+
+
+def test_agenda_mostra_faixa_antiga_gravada_no_pedido(client, owner):
+    client.force_login(owner)
+    segunda = proxima_segunda()
+    item = marcar(data=segunda, horario=time(13, 30), servico=Servico.MANUTENCAO)
+    item.horario = time(8, 0)
+    item.duracao_minutos = 120
+    item.save(update_fields=["horario", "duracao_minutos"])
+    publico = client.get(reverse("acompanhar", args=[item.codigo]))
+    assert "08:00–10:00" in publico.content.decode()
+    agenda = client.get(reverse("painel"), {"data": segunda.isoformat()})
+    html = agenda.content.decode()
+    assert "08:00–10:00" in html
+    assert "08:00–09:30" not in html
+    semana = client.get(reverse("painel_semana"), {"data": segunda.isoformat()})
+    assert "08:00–10:00" in semana.content.decode()
+    historico = client.get(reverse("cliente_detalhe", args=[item.cliente_id]))
+    assert "08:00–10:00" in historico.content.decode()
+
+
+def test_configuracao_explica_as_faixas_da_manutencao(client, owner):
+    client.force_login(owner)
+    html = client.get(reverse("configuracao")).content.decode()
+    assert "instalação, limpeza e PMOC" in html
+    assert "08:00–09:30" in html
+    assert "16:30–17:30" in html
 
 
 def test_privacidade(client):

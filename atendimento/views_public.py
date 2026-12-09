@@ -9,8 +9,8 @@ from django.views.decorators.http import require_GET
 from atendimento.codigos import normalizar_codigo
 from atendimento.empresa import MENSAGENS_STATUS, SERVICOS, link_whatsapp
 from atendimento.forms import AgendamentoForm, anotar_acessibilidade
-from atendimento.models import Atendimento
-from atendimento.slots import adicionar_minutos, garantir_configuracao, situacao_dia
+from atendimento.models import Atendimento, Servico
+from atendimento.slots import garantir_configuracao, rotulo_horario, situacao_dia
 
 
 def home(request):
@@ -40,7 +40,7 @@ def home(request):
 
     anotar_acessibilidade(form)
     if form.data_escolhida:
-        situacao = situacao_dia(form.data_escolhida)
+        situacao = situacao_dia(form.data_escolhida, servico=form.servico_escolhido)
     else:
         situacao = {
             "mensagem": "Escolha uma data para ver os horários livres.",
@@ -58,6 +58,19 @@ def home(request):
     )
 
 
+def _servico_pedido(request, excluir_id):
+    bruto = (request.GET.get("servico") or "").strip()
+    if bruto in Servico.values:
+        return bruto
+    if excluir_id:
+        return (
+            Atendimento.objects.filter(pk=excluir_id)
+            .values_list("servico", flat=True)
+            .first()
+        )
+    return None
+
+
 @require_GET
 def horarios(request):
     bruto = request.GET.get("data") or ""
@@ -72,6 +85,7 @@ def horarios(request):
         return resposta
 
     kwargs = {}
+    excluir_id = None
     if request.user.is_authenticated and request.GET.get("painel") == "1":
         kwargs = {
             "permitir_passado": True,
@@ -80,11 +94,13 @@ def horarios(request):
         }
         excluir = request.GET.get("excluir")
         if excluir and excluir.isdigit():
-            kwargs["excluir_id"] = int(excluir)
+            excluir_id = int(excluir)
+            kwargs["excluir_id"] = excluir_id
 
+    servico = _servico_pedido(request, excluir_id)
+    kwargs["servico"] = servico
     info = situacao_dia(data, **kwargs)
     config = garantir_configuracao()
-    from atendimento.slots import rotulo_slot
 
     resposta = JsonResponse(
         {
@@ -93,7 +109,7 @@ def horarios(request):
             "slots": [
                 {
                     "value": slot.strftime("%H:%M"),
-                    "label": rotulo_slot(slot, config.slot_minutos),
+                    "label": rotulo_horario(slot, servico, config=config),
                 }
                 for slot in info["slots"]
             ],
@@ -133,13 +149,11 @@ def acompanhar(request, codigo):
             {"codigo": normalizado},
             status=404,
         )
-    config = garantir_configuracao()
     return render(
         request,
         "public/status.html",
         {
             "atendimento": atendimento,
-            "fim": adicionar_minutos(atendimento.horario, config.slot_minutos),
             "mensagem_status": MENSAGENS_STATUS.get(atendimento.status, ""),
             "whatsapp_pedido": link_whatsapp(
                 f"Olá, quero falar sobre o atendimento {atendimento.codigo}."

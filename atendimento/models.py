@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta
+
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
@@ -166,6 +168,14 @@ class Atendimento(models.Model):
     observacoes = models.TextField(blank=True)
     data = models.DateField()
     horario = models.TimeField()
+    duracao_minutos = models.PositiveSmallIntegerField(
+        "duração (minutos)",
+        default=120,
+        help_text=(
+            "Faixa gravada neste pedido. Atendimentos antigos continuam "
+            "com a duração que a agenda mostrava quando foram marcados."
+        ),
+    )
     status = models.CharField(
         max_length=20,
         choices=Status.choices,
@@ -191,6 +201,13 @@ class Atendimento(models.Model):
 
     def __str__(self):
         return f"{self.codigo} {self.get_servico_display()}"
+
+    @property
+    def fim(self):
+        base = datetime.combine(self.data, self.horario) + timedelta(
+            minutes=int(self.duracao_minutos)
+        )
+        return base.time().replace(second=0, microsecond=0)
 
     def save(self, *args, **kwargs):
         if not self.codigo:

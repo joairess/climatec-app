@@ -2,7 +2,7 @@ from datetime import time
 
 import pytest
 
-from atendimento.models import Atendimento, Cliente, Endereco, Status
+from atendimento.models import Atendimento, Cliente, Endereco, Servico, Status
 from atendimento.services import (
     HorarioIndisponivel,
     StatusBloqueado,
@@ -36,7 +36,7 @@ def test_telefone_reune_cliente_e_endereco():
         quantidade=1,
         observacoes="",
         data=segunda,
-        horario=time(10, 0),
+        horario=time(10, 30),
     )
     terceiro = registrar(
         nome="Marina Albuquerque",
@@ -74,7 +74,20 @@ def test_remarcar_e_bloquear_concluido():
     item.refresh_from_db()
     assert item.status == Status.REMARCADO
     assert item.horario == time(10, 0)
+    assert item.duracao_minutos == 120
+    assert item.fim == time(12, 0)
     assert time(8, 0) in horarios(segunda)
+
+
+def test_remarcar_manutencao_grava_a_duracao_da_faixa_nova():
+    segunda = proxima_segunda()
+    item = marcar(data=segunda, horario=time(8, 0), servico=Servico.MANUTENCAO)
+    assert item.duracao_minutos == 90
+    remarcar(item, segunda, time(14, 30))
+    item.refresh_from_db()
+    assert item.horario == time(14, 30)
+    assert item.duracao_minutos == 60
+    assert item.fim == time(15, 30)
 
     alterar_status(item, Status.CONCLUIDO)
     item.refresh_from_db()

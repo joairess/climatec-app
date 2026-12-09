@@ -26,6 +26,15 @@
   if (!campoData || !caixa || !mensagem) return;
 
   campoData.addEventListener("change", carregar);
+  form.querySelectorAll('input[name="servico"]').forEach(function (input) {
+    input.addEventListener("change", carregar);
+  });
+
+  function parametroServico() {
+    const marcado = form.querySelector('input[name="servico"]:checked');
+    if (!marcado || !marcado.value) return "";
+    return "&servico=" + encodeURIComponent(marcado.value);
+  }
 
   async function carregar() {
     if (!campoData.value) {
@@ -37,7 +46,11 @@
     const extra = form.dataset.horariosExtra || "";
     try {
       const resposta = await fetch(
-        form.dataset.horarios + "?data=" + encodeURIComponent(campoData.value) + extra,
+        form.dataset.horarios +
+          "?data=" +
+          encodeURIComponent(campoData.value) +
+          extra +
+          parametroServico(),
         { headers: { Accept: "application/json" } }
       );
       const dados = await resposta.json();

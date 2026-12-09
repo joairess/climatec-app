@@ -3,7 +3,7 @@ from django.db import transaction
 from atendimento.empresa import CIDADE_PADRAO
 from atendimento.models import Atendimento, Cliente, Endereco, Origem, Status
 from atendimento.phones import normalizar_telefone
-from atendimento.slots import slot_disponivel
+from atendimento.slots import duracao_do_slot, garantir_configuracao, slot_disponivel
 
 
 class HorarioIndisponivel(Exception):
@@ -92,8 +92,14 @@ def registrar(
             permitir_passado=permitir_passado,
             janela_dias=janela_dias,
             janela_passado=janela_passado,
+            servico=servico,
         ):
             raise HorarioIndisponivel
+        duracao = duracao_do_slot(servico, horario)
+        if duracao is None:
+            if checar_horario:
+                raise HorarioIndisponivel
+            duracao = int(garantir_configuracao().slot_minutos)
         cliente = upsert_cliente(nome, telefone)
         endereco = upsert_endereco(cliente, tipo_cliente, logradouro, bairro, cidade)
         return Atendimento.objects.create(
@@ -105,6 +111,7 @@ def registrar(
             observacoes=(observacoes or "").strip(),
             data=data,
             horario=horario,
+            duracao_minutos=duracao,
             status=status,
             origem=origem,
         )
@@ -114,12 +121,23 @@ def remarcar(atendimento, data, horario):
     if not atendimento.pode_alterar:
         raise StatusBloqueado
     horario = horario.replace(second=0, microsecond=0)
-    if not slot_disponivel(data, horario, excluir_id=atendimento.pk):
+    if not slot_disponivel(
+        data,
+        horario,
+        excluir_id=atendimento.pk,
+        servico=atendimento.servico,
+    ):
+        raise HorarioIndisponivel
+    duracao = duracao_do_slot(atendimento.servico, horario)
+    if duracao is None:
         raise HorarioIndisponivel
     atendimento.data = data
     atendimento.horario = horario
+    atendimento.duracao_minutos = duracao
     atendimento.status = Status.REMARCADO
-    atendimento.save(update_fields=["data", "horario", "status", "atualizado_em"])
+    atendimento.save(
+        update_fields=["data", "horario", "duracao_minutos", "status", "atualizado_em"]
+    )
     return atendimento
 
 
